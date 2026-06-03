@@ -1,21 +1,23 @@
 from fastapi import (
     APIRouter,
     HTTPException,
-    status
+    status,
+    Depends
 )
 
-from app.models.tarea import (
+from sqlalchemy.orm import Session
+
+from app.schemas.tarea import (
     TareaCreate,
     TareaUpdate,
     TareaResponse
 )
 
-from app.services.tarea_service import (
-    cargar_tareas,
-    guardar_tareas,
-    generar_id,
-    buscar_tarea
-)
+from app.models.tarea import Tarea
+
+from app.database import get_db
+
+
 
 router = APIRouter(
     prefix="/tareas",
@@ -33,20 +35,20 @@ router = APIRouter(
     status_code=status.HTTP_201_CREATED
 )
 def crear_tarea(
-    tarea: TareaCreate
+    tarea: TareaCreate,
+    db: Session = Depends(get_db)
 ):
 
-    tareas = cargar_tareas()
+    nueva_tarea = Tarea(
+        nombre=tarea.nombre,
+        completada=tarea.completada
+    )
 
-    nueva_tarea = {
-        "id": generar_id(tareas),
-        "nombre": tarea.nombre,
-        "completada": tarea.completada
-    }
+    db.add(nueva_tarea)
 
-    tareas.append(nueva_tarea)
+    db.commit()
 
-    guardar_tareas(tareas)
+    db.refresh(nueva_tarea)
 
     return nueva_tarea
 
@@ -59,9 +61,11 @@ def crear_tarea(
     "",
     response_model=list[TareaResponse]
 )
-def obtener_tareas():
+def obtener_tareas(
+    db: Session = Depends(get_db)
+):
 
-    return cargar_tareas()
+    return db.query(Tarea).all()
 
 
 # =====================
@@ -72,15 +76,13 @@ def obtener_tareas():
     "/completadas",
     response_model=list[TareaResponse]
 )
-def obtener_completadas():
+def obtener_completadas(
+    db: Session = Depends(get_db)
+):
 
-    tareas = cargar_tareas()
-
-    return [
-        tarea
-        for tarea in tareas
-        if tarea["completada"]
-    ]
+    return db.query(Tarea).filter(
+        Tarea.completada == True
+    ).all()
 
 
 # =====================
@@ -91,16 +93,13 @@ def obtener_completadas():
     "/pendientes",
     response_model=list[TareaResponse]
 )
-def obtener_pendientes():
+def obtener_pendientes(
+    db: Session = Depends(get_db)
+):
 
-    tareas = cargar_tareas()
-
-    return [
-        tarea
-        for tarea in tareas
-        if not tarea["completada"]
-    ]
-
+    return db.query(Tarea).filter(
+        Tarea.completada == False
+    ).all()
 
 # =====================
 # READ ONE
@@ -110,11 +109,14 @@ def obtener_pendientes():
     "/{id}",
     response_model=TareaResponse
 )
-def obtener_tarea(id: int):
+def obtener_tarea(
+    id: int,
+    db: Session = Depends(get_db)
+):
 
-    tareas = cargar_tareas()
-
-    tarea = buscar_tarea(id, tareas)
+    tarea = db.query(Tarea).filter(
+        Tarea.id == id
+    ).first()
 
     if not tarea:
 
@@ -136,12 +138,13 @@ def obtener_tarea(id: int):
 )
 def actualizar_tarea(
     id: int,
-    tarea_actualizada: TareaUpdate
+    tarea_actualizada: TareaUpdate,
+    db: Session = Depends(get_db)
 ):
 
-    tareas = cargar_tareas()
-
-    tarea = buscar_tarea(id, tareas)
+    tarea = db.query(Tarea).filter(
+        Tarea.id == id
+    ).first()
 
     if not tarea:
 
@@ -150,10 +153,12 @@ def actualizar_tarea(
             detail="Tarea no encontrada"
         )
 
-    tarea["nombre"] = tarea_actualizada.nombre
-    tarea["completada"] = tarea_actualizada.completada
+    tarea.nombre = tarea_actualizada.nombre
+    tarea.completada = tarea_actualizada.completada
 
-    guardar_tareas(tareas)
+    db.commit()
+
+    db.refresh(tarea)
 
     return tarea
 
@@ -166,11 +171,14 @@ def actualizar_tarea(
     "/{id}/completar",
     response_model=TareaResponse
 )
-def completar_tarea(id: int):
+def completar_tarea(
+    id: int,
+    db: Session = Depends(get_db)
+):
 
-    tareas = cargar_tareas()
-
-    tarea = buscar_tarea(id, tareas)
+    tarea = db.query(Tarea).filter(
+        Tarea.id == id
+    ).first()
 
     if not tarea:
 
@@ -179,9 +187,11 @@ def completar_tarea(id: int):
             detail="Tarea no encontrada"
         )
 
-    tarea["completada"] = True
+    tarea.completada = True
 
-    guardar_tareas(tareas)
+    db.commit()
+
+    db.refresh(tarea)
 
     return tarea
 
@@ -194,11 +204,14 @@ def completar_tarea(id: int):
     "/{id}",
     status_code=status.HTTP_204_NO_CONTENT
 )
-def eliminar_tarea(id: int):
+def eliminar_tarea(
+    id: int,
+    db: Session = Depends(get_db)
+):
 
-    tareas = cargar_tareas()
-
-    tarea = buscar_tarea(id, tareas)
+    tarea = db.query(Tarea).filter(
+        Tarea.id == id
+    ).first()
 
     if not tarea:
 
@@ -207,8 +220,6 @@ def eliminar_tarea(id: int):
             detail="Tarea no encontrada"
         )
 
-    tareas.remove(tarea)
+    db.delete(tarea)
 
-    guardar_tareas(tareas)
-
-    return None
+    db.commit()

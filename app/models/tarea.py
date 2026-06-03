@@ -1,42 +1,27 @@
-from pydantic import BaseModel, Field
+from sqlalchemy import Column
+from sqlalchemy import Integer
+from sqlalchemy import String
+from sqlalchemy import Boolean
+
+from app.database import Base
 
 
-# =====================
-# BASE
-# =====================
+class Tarea(Base):
 
-class TareaBase(BaseModel):
+    __tablename__ = "tareas"
 
-    nombre: str = Field(
-        min_length=3,
-        max_length=100,
-        description="Nombre de la tarea"
+    id = Column(
+        Integer,
+        primary_key=True,
+        index=True
     )
 
+    nombre = Column(
+        String,
+        nullable=False
+    )
 
-# =====================
-# CREATE
-# =====================
-
-class TareaCreate(TareaBase):
-
-    completada: bool = False
-
-
-# =====================
-# UPDATE
-# =====================
-
-class TareaUpdate(TareaBase):
-
-    completada: bool
-
-
-# =====================
-# RESPONSE
-# =====================
-
-class TareaResponse(TareaBase):
-
-    id: int
-    completada: bool
+    completada = Column(
+        Boolean,
+        default=False
+    )
